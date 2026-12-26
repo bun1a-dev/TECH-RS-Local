@@ -1,0 +1,12 @@
+build/
+ota.key
+*.key
+*.bin
+*.elf
+*.o
+*.a
+.depend
+Make.dep
+.built
+__pycache__/
+firmware/app/font.h

@@ -1,0 +1,171 @@
+diff --git a/boards/arm/stm32f2/emw3162/scripts/ld.script b/boards/arm/stm32f2/emw3162/scripts/ld.script
+index 6728bf25..c9538352 100644
+--- a/boards/arm/stm32f2/emw3162/scripts/ld.script
++++ b/boards/arm/stm32f2/emw3162/scripts/ld.script
+@@ -96,6 +96,12 @@ SECTIONS
+ 
+     _eronly = ABSOLUTE(.);
+ 
++    .noinit (NOLOAD) : {
++        . = ALIGN(4);
++        *(.noinit)
++        . = ALIGN(4);
++    } > sram
++
+     .data : {
+         _sdata = ABSOLUTE(.);
+         *(.data .data.*)
+diff --git a/boards/arm/stm32f2/emw3162/src/stm32_wlan.c b/boards/arm/stm32f2/emw3162/src/stm32_wlan.c
+index 4396b944..e67a55a0 100644
+--- a/boards/arm/stm32f2/emw3162/src/stm32_wlan.c
++++ b/boards/arm/stm32f2/emw3162/src/stm32_wlan.c
+@@ -37,6 +37,8 @@
+ #include "stm32_gpio.h"
+ #include "stm32_sdio.h"
+ 
++#include <string.h>
++#include <nuttx/arch.h>
+ #include "emw3162.h"
+ 
+ /****************************************************************************
+@@ -108,6 +110,10 @@ void bcmf_board_initialize(int minor)
+   /* Put wlan chip in reset state */
+ 
+   bcmf_board_reset(minor, true);
++
++  /* Po cieplym restarcie uklad musi sie calkiem rozladowac */
++
++  up_mdelay(400);
+ }
+ 
+ /****************************************************************************
+@@ -135,6 +141,19 @@ void bcmf_board_setup_oob_irq(int minor, int (*func)(void *), void *arg)
+ 
+ bool bcmf_board_etheraddr(struct ether_addr *ethaddr)
+ {
++  /* TECH-RS-Local keeps the module MAC in the settings sector (flash_map.h:
++   * struct cfg_s, offset 140).  Without it the NVRAM address is used.
++   */
++
++  const uint8_t *mac = (const uint8_t *)(0x08004000 + 140);
++
++  if (*(const uint32_t *)0x08004000 == 0x31474643 &&
++      mac[0] != 0xff && (mac[0] & 1) == 0 && mac[6] == 0)
++    {
++      memcpy(ethaddr->ether_addr_octet, mac, 6);
++      return true;
++    }
++
+   return false;
+ }
+ 
+diff --git a/drivers/syslog/ramlog.c b/drivers/syslog/ramlog.c
+index 562d99f9..97e42a6e 100644
+--- a/drivers/syslog/ramlog.c
++++ b/drivers/syslog/ramlog.c
+@@ -159,10 +159,10 @@ static const struct file_operations g_ramlogfops =
+ 
+ #ifdef CONFIG_RAMLOG_SYSLOG
+ #  ifdef RAMLOG_BUFFER_SECTION
+-static uint32_t g_sysbuffer[CONFIG_RAMLOG_BUFSIZE / 4]
++uint32_t g_sysbuffer[CONFIG_RAMLOG_BUFSIZE / 4]
+                        locate_data(RAMLOG_BUFFER_SECTION);
+ #  else
+-static uint32_t g_sysbuffer[CONFIG_RAMLOG_BUFSIZE / 4];
++uint32_t g_sysbuffer[CONFIG_RAMLOG_BUFSIZE / 4];
+ #  endif
+ 
+ /* This is the device structure for the console or syslogging function.  It
+diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_driver.c b/drivers/wireless/ieee80211/bcm43xxx/bcmf_driver.c
+index 278a6cf4..d11e92bb 100644
+--- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_driver.c
++++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_driver.c
+@@ -623,7 +623,7 @@ void bcmf_wl_auth_event_handler(FAR struct bcmf_dev_s *priv,
+   status = bcmf_getle32(&event->status);
+   reason = bcmf_getle32(&event->reason);
+ 
+-  wlinfo("Got auth event %" PRId32 " "
++  wlerr("EV %" PRId32 " "
+          "status %" PRId32 " reason %" PRId32 " from <%s>\n",
+          type, status, reason, event->src_name);
+ 
+diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c
+index 196c0dc2..9c70f1d9 100644
+--- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c
++++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c
+@@ -57,14 +57,18 @@
+  * Pre-processor Definitions
+  ****************************************************************************/
+ 
+-#define BCMF_DEVICE_RESET_DELAY_MS 10
+-#define BCMF_DEVICE_START_DELAY_MS 10
++#define BCMF_DEVICE_RESET_DELAY_MS 100
++#define BCMF_DEVICE_START_DELAY_MS 250
+ #define BCMF_CLOCK_SETUP_DELAY_MS  500
+ 
+ #define BCMF_THREAD_NAME       "bcmf"
+ #define BCMF_THREAD_STACK_SIZE 2048
+ 
+-#define BCMF_LOWPOWER_TIMEOUT_TICK SEC2TICK(2)
++#ifdef CONFIG_IEEE80211_BROADCOM_LOWPOWER
++#  define BCMF_LOWPOWER_TIMEOUT_TICK SEC2TICK(2)
++#else
++#  define BCMF_LOWPOWER_TIMEOUT_TICK MSEC2TICK(30)
++#endif
+ 
+ /* Chip-common registers */
+ 
+@@ -891,10 +895,13 @@ int bcmf_bus_sdio_active(FAR struct bcmf_dev_s *priv, bool active)
+   ret = bcmf_sdio_sr_init(sbus);
+   if (ret == OK)
+     {
++      sbus->poll_irq = true;
++      nxsem_post(&sbus->thread_signal);
+       return ret;
+     }
+ 
+ exit_uninit_hw:
++  sbus->poll_irq = false;
+   sbus->ready = false;
+   bcmf_hwuninitialize(sbus);
+   sbus->tx_seq = 0;
+@@ -992,13 +999,25 @@ int bcmf_sdio_thread(int argc, char **argv)
+ 
+           if (ret == -ETIMEDOUT)
+             {
++#ifdef CONFIG_IEEE80211_BROADCOM_LOWPOWER
+               /* Turn off clock request. */
+ 
+               timeout = UINT_MAX;
+-#ifdef CONFIG_IEEE80211_BROADCOM_LOWPOWER
+               bcmf_sdio_bus_lowpower(sbus, true);
+-#endif
+               continue;
++#else
++              /* The in-band SDIO interrupt can get lost.  Without this
++               * poll the thread would then sleep forever.
++               */
++
++              if (!sbus->poll_irq)
++                {
++                  timeout = UINT_MAX;
++                  continue;
++                }
++
++              sbus->irq_pending = true;
++#endif
+             }
+           else if (ret < 0)
+             {
+diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h
+index 4ec81f4e..0b8cfdaf 100644
+--- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h
++++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h
+@@ -90,6 +90,7 @@ struct bcmf_sdio_dev_s
+   struct bcmf_chip_data *chip;     /* Chip specific configuration */
+ 
+   volatile bool ready;             /* Current device status */
++  volatile bool poll_irq;          /* Chip is up: poll for lost interrupts */
+   bool sleeping;                   /* Current sleep status */
+   bool kso_enable;                 /* Current Keep sdio on status */
+   bool support_sr;                 /* Firmware support save restore */

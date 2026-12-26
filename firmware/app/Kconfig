@@ -1,0 +1,3 @@
+config APP_PANEL
+	bool "Panel ST-5060"
+	default n

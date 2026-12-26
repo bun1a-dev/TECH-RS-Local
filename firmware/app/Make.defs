@@ -1,0 +1,3 @@
+ifneq ($(CONFIG_APP_PANEL),)
+CONFIGURED_APPS += $(APPDIR)/panel
+endif

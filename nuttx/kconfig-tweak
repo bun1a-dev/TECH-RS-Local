@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+# minimalny zamiennik kconfig-tweak dla NuttX
+import sys,re
+a=sys.argv[1:]; f='.config'; ops=[]
+while a:
+    o=a.pop(0)
+    if o in('--file','-f'): f=a.pop(0)
+    elif o in('--enable','-e'): ops.append((a.pop(0),'y'))
+    elif o in('--disable','-d'): ops.append((a.pop(0),None))
+    elif o in('--set-str',): k=a.pop(0); ops.append((k,'"%s"'%a.pop(0)))
+    elif o in('--set-val',): k=a.pop(0); ops.append((k,a.pop(0)))
+    else: sys.exit('nieznana opcja '+o)
+s=open(f).read()
+for k,v in ops:
+    k=k if k.startswith('CONFIG_') else 'CONFIG_'+k
+    s=re.sub(r'(?m)^(# )?%s(=.*| is not set)\n'%re.escape(k),'',s)
+    s+=('# %s is not set\n'%k) if v is None else '%s=%s\n'%(k,v)
+open(f,'w').write(s)
