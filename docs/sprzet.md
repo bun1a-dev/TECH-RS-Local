@@ -1,4 +1,6 @@
-# Sprzęt ST-5060
+# Sprzęt ST-5060, rewizja 2
+
+Wszystko poniżej dotyczy rewizji 2. Inne rewizje nie były sprawdzane.
 
 Moduł MXCHIP EMW3162: STM32F205RG (1 MB flash, 128 KB RAM) i radio BCM43362 na SDIO.
 

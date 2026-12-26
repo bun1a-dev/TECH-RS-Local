@@ -1,5 +1,7 @@
 # Instalacja
 
+**Najpierw sprawdź rewizję.** Instrukcja dotyczy ST-5060 w rewizji 2, z modułem MXCHIP EMW3162. Na innej rewizji nie zdejmuj blokady, bo stracisz oryginalny program i możesz zostać z niedziałającym modułem.
+
 Potrzebne: Linux, Raspberry Pi 4 (jako programator, 3,3 V) i trzy krótkie druty. Na Pi: OpenOCD z obsługą `bcm2835gpio` i logowanie przez SSH kluczem.
 
 ## 1. Budowanie

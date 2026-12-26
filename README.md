@@ -2,7 +2,7 @@
 
 Własny firmware na moduł internetowy **TECH ST-5060 (WiFi RS)**. Sterownik ogrzewania **TECH L-7** działa z nim lokalnie w Home Assistant, bez chmury producenta.
 
-*English: open replacement firmware for the TECH ST-5060 Wi-Fi module. It talks to the TECH L-7 floor heating controller over RS and exposes every zone to Home Assistant through the native ESPHome API, with no cloud. Docs are in Polish. Flashing permanently erases the original firmware.*
+*English: open replacement firmware for the TECH ST-5060 Wi-Fi module. It talks to the TECH L-7 floor heating controller over RS and exposes every zone to Home Assistant through the native ESPHome API, with no cloud. Docs are in Polish. Tested only on hardware revision 2 (MXCHIP EMW3162); other revisions may differ. Flashing permanently erases the original firmware.*
 
 > **Uwaga: nie ma powrotu.** Oryginalny program jest zabezpieczony przed odczytem, a zdjęcie blokady kasuje go na zawsze. Nie ma kopii ani sposobu, żeby go przywrócić. Aplikacja i chmura TECH przestaną działać z tym modułem.
 
@@ -17,7 +17,9 @@ Własny firmware na moduł internetowy **TECH ST-5060 (WiFi RS)**. Sterownik ogr
 
 ## Na czym sprawdzone
 
-Jeden egzemplarz: ST-5060 z modułem MXCHIP EMW3162 i L-7 w wersji 3.0.5, osiem stref. Odczyt i zmiana nastawy oraz powrót do harmonogramu są potwierdzone na sprzęcie. Wyłączanie i włączanie strefy oraz dłuższa praca bez przerwy **nie są jeszcze sprawdzone**. Skrypty `tools/pierwsze-wgranie.sh` i `tools/wifi.sh` to uogólnione wersje tych, których użyłem, i w tej postaci też nie były jeszcze uruchamiane na sprzęcie. Inne wersje L-7 i ST-5060 mogą się różnić.
+Jeden egzemplarz: ST-5060 (WiFi RS) w **rewizji 2**, z modułem MXCHIP EMW3162, i L-7 w wersji 3.0.5, osiem stref. Odczyt i zmiana nastawy oraz powrót do harmonogramu są potwierdzone na sprzęcie. Wyłączanie i włączanie strefy oraz dłuższa praca bez przerwy **nie są jeszcze sprawdzone**. Skrypty `tools/pierwsze-wgranie.sh` i `tools/wifi.sh` to uogólnione wersje tych, których użyłem, i w tej postaci też nie były jeszcze uruchamiane na sprzęcie.
+
+**ST-5060 ma kilka rewizji.** Inne niż 2 nie były sprawdzane i mogą mieć inne piny albo inny procesor. Zanim cokolwiek skasujesz, otwórz obudowę i sprawdź, czy w środku jest EMW3162. Jeśli go nie ma, ten firmware nie jest dla Twojego modułu.
 
 ## Jak zacząć
 
