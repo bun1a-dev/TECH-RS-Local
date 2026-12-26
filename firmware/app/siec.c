@@ -25,16 +25,32 @@ uint32_t teraz_s(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);retur
 static void znak(void){g_siec_zyje=teraz_s();}
 static void spij(int s){while(s-->0){sleep(1);znak();}}
 static bool jest(void){uint8_t f=0;return netlib_getifstatus(IF,&f)>=0&&(f&IFF_UP)&&(f&IFF_RUNNING);}
+/* Uklad radia ma dwie sciezki antenowe, a druga bywa niepodlaczona (ok. 20 dB gorzej).
+ * Mierzymy obie po polaczeniu i zostajemy na lepszej; wybor przezywa restart w bitach 8..9 rejestru BKP. */
+extern int bcmf_antena(int a),bcmf_sygnal(void);
+static int sygnal(int a)
+{
+  int s=0,n=0;bcmf_antena(a);spij(1);for(int i=0;i<5;i++){int v=bcmf_sygnal();if(v<0&&v>-110){s+=v;n++;}usleep(300000);}
+  znak();return n?s/n:-110;
+}
+static int antena(void){return (BKP>>8&3)==2;}
+static void wybierz_antene(void)
+{
+  int t=antena(),a=sygnal(t),b=sygnal(!t);if(b>a+3)t=!t;bcmf_antena(t);BKP=(BKP&0xFF)|(uint32_t)(t+1)<<8;
+  syslog(LOG_INFO,"antena %d: %d dBm, druga %d dBm\n",t,b>a+3?b:a,b>a+3?a:b);
+}
 static bool polacz(void)
 {
   struct wpa_wconfig_s c;memset(&c,0,sizeof c);
   c.ifname=IF;c.sta_mode=WAPI_MODE_MANAGED;c.auth_wpa=IW_AUTH_WPA_VERSION_WPA2;c.cipher_mode=IW_AUTH_CIPHER_CCMP;c.alg=WPA_ALG_CCMP;
   c.ssid=CFG->ssid;c.passphrase=CFG->pass;c.ssidlen=strlen(c.ssid);c.phraselen=strlen(c.passphrase);
   g_siec=SIEC_LACZE;g_ip=0;znak();
+  int ant=antena();bcmf_antena(ant);
   if(netlib_ifup(IF)<0){syslog(LOG_ERR,"ifup\n");return false;}
-  int r=-1;for(int p=0;p<(wersja_nowa()?80:6);p++){r=wpa_driver_wext_associate(&c);znak();if(r>=0)break;syslog(LOG_ERR,"proba %d: %d\n",p,r);if(r==-ETIMEDOUT)break;spij(2);}
+  int r=-1;for(int p=0;p<(wersja_nowa()?80:6);p++){bcmf_antena(p&1?!ant:ant);r=wpa_driver_wext_associate(&c);znak();if(r>=0)break;syslog(LOG_ERR,"proba %d: %d\n",p,r);if(r==-ETIMEDOUT)break;spij(2);}
   for(int i=0;r>=0&&i<8&&!jest();i++)spij(1);
   if(!jest()){syslog(LOG_ERR,"brak polaczenia, assoc=%d\n",r);return false;}
+  wybierz_antene();if(!jest()){syslog(LOG_ERR,"zerwane przy pomiarze anten\n");return false;}
   g_siec=SIEC_DHCP;for(int p=0;p<4;p++){r=netlib_obtain_ipv4addr(IF);znak();if(r>=0||!jest())break;syslog(LOG_ERR,"dhcp proba %d: %d\n",p,r);}
   if(r<0){syslog(LOG_ERR,"dhcp %d\n",r);return false;}
   struct in_addr a;netlib_get_ipv4addr(IF,&a);g_ip=a.s_addr;memcpy(g_siec_adr[0],&a,4);if(netlib_get_dripv4addr(IF,&a)>=0){memcpy(g_siec_adr[2],&a,4);memcpy(g_siec_adr[3],&a,4);}
@@ -71,11 +87,11 @@ static void *siec_watek(void *x)
       if(!polacz())
         {
           /* Radio nie wstaje po ifdown/ifup, wiec po nieudanej serii pelny restart, z czasem coraz rzadziej */
-          g_siec=SIEC_LACZE;g_proby++;uint32_t n=BKP&0xFF;spij(n<4?2:n<10?60:300);
-          if(g_ota<0){BKP=n<200?n+1:n;restart_czysty();}
+          g_siec=SIEC_LACZE;g_proby++;uint32_t n=BKP&0xFF;spij(n<4?2:n<10?20:60);
+          if(g_ota<0){BKP=(BKP&~0xFFu)|(n<200?n+1:n);restart_czysty();}
           continue;
         }
-      g_proby=0;BKP=0;int zle=0;uint32_t dhcp=teraz_s(),ntp=0;bool mamczas=false;
+      g_proby=0;BKP&=~0xFFu;int zle=0;uint32_t dhcp=teraz_s(),ntp=0;bool mamczas=false;
       while(zle<4)
         {
           uint32_t t=teraz_s();

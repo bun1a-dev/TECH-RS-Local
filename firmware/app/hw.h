@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <time.h>
 #include "flash_map.h"
-#define WERSJA "0.5.3"
+#define WERSJA "0.5.5"
 struct set_s { uint8_t kontrast, sciemn, dzwiek, wolne; };
 extern struct set_s g_set;
 extern uint8_t g_fb[8][128];

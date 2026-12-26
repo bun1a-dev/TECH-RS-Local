@@ -74,4 +74,6 @@ tools/ota.py --rs-cisza
 tools/ota.py
 ```
 
+Sygnał Wi-Fi sprawdzisz w `tools/ota.py --log`, w linii „antena”. Celuj w -70 dBm lub lepiej, bo przy -88 moduł gubi sieć. Antena to ścieżka na krawędzi płytki EMW3162, więc nie kładź przy niej kabli ani metalu.
+
 Nowa wersja ma trzy próby. Jeśli nie utrzyma się w sieci przez około 45 sekund, bootloader wraca do poprzedniej. Diagnostyka: `--info`, `--log`, `--strefy`, `--rs`.

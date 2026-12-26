@@ -10,7 +10,7 @@
 #include <syslog.h>
 #include "hw.h"
 #define NK 3
-struct kli { int s; bool stany; int n; uint32_t zyje; uint8_t b[320]; };
+struct kli { int s; bool stany; int n; uint32_t zyje,ping; uint8_t b[320]; };
 static struct kli k[NK];
 static uint8_t o[256]; static int on;                    /* budowana wiadomosc */
 static void vi(uint32_t v){while(v>127){o[on++]=v|128;v>>=7;}o[on++]=v;}
@@ -112,6 +112,8 @@ static void *api_watek(void *x)
           if(s>=0){if(i==NK)close(s);else{struct timeval tv={5,0};setsockopt(s,SOL_SOCKET,SO_SNDTIMEO,&tv,sizeof tv);setsockopt(s,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof tv);k[i].s=s;k[i].n=0;k[i].stany=false;k[i].zyje=teraz_s();}}
         }
       for(int i=0;i<NK;i++)if(k[i].s>=0&&((p[i+1].fd==k[i].s&&p[i+1].revents&&!odbierz(&k[i]))||teraz_s()-k[i].zyje>150))zamknij(&k[i]);
+      /* klient nie pinguje, gdy sam dostaje dane: po minucie ciszy pytamy my, po 150 s bez odpowiedzi koniec */
+      for(int i=0;i<NK;i++)if(k[i].s>=0&&k[i].stany&&teraz_s()-k[i].zyje>60&&teraz_s()-k[i].ping>20){k[i].ping=teraz_s();on=0;if(!wyslij(&k[i],7))zamknij(&k[i]);}
       /* strefa zglosila sie po otwarciu API: rozlaczamy, zeby Home Assistant pobral liste encji od nowa */
       static uint32_t lista;if(!lista)lista=g_rs.nowa_strefa;
       if(g_rs.nowa_strefa!=lista&&api_gotowe()){lista=g_rs.nowa_strefa;syslog(LOG_INFO,"api: nowa strefa, odswiezam liste\n");for(int i=0;i<NK;i++)if(k[i].s>=0)zamknij(&k[i]);}

@@ -32,4 +32,4 @@ Rola PA12 (oryginał trzymał 0) i PB11 (oryginał trzymał 1) jest nieznana. Na
 
 ## Poprawki do NuttX
 
-Na tym egzemplarzu przerwania SDIO od radia potrafiły ginąć, więc sterownik dodatkowo odpytuje radio co 30 ms. Radio dostaje też 400 ms na rozładowanie przed startem, a MAC jest czytany z sektora ustawień. Odbiór RS idzie przez DMA, bo przy ruchu Wi-Fi gubiły się bajty.
+Na tym egzemplarzu przerwania SDIO od radia potrafiły ginąć, więc sterownik dodatkowo odpytuje radio co 30 ms. Radio dostaje też 400 ms na rozładowanie przed startem, a MAC jest czytany z sektora ustawień. Konfiguracja radia deklaruje dwie ścieżki antenowe, więc po połączeniu firmware mierzy sygnał na obu i zostaje przy lepszej (wynik jest w `--log`). Na naszym egzemplarzu obie wychodzą tak samo. Odbiór RS idzie przez DMA, bo przy ruchu Wi-Fi gubiły się bajty.
