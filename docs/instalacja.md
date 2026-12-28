@@ -54,7 +54,7 @@ Drugi skrypt pyta o sieć (2,4 GHz, WPA2), hasło i MAC z naklejki modułu, a pr
 
 ## 5. Podłączenie
 
-Druty odepnij, a moduł podłącz do L-7 tak, jak był. Po chwili w menu, w „Informacje”, pojawi się adres IP. Ustaw mu stały adres na routerze.
+Druty odepnij, a moduł podłącz do listwy tak, jak był. Po chwili w menu, w „Informacje”, pojawi się adres IP. Ustaw mu stały adres na routerze.
 
 ## 6. Home Assistant
 

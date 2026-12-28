@@ -69,7 +69,7 @@ void rs_cisza(void){out(A,9,0);}   /* PA9 jako zwykle wyjscie = 0: nadajnik nie 
 void hw_init(void)
 {
   irqstate_t f=enter_critical_section();REG(0x40023830)|=7;REG(0x40023840)|=1;leave_critical_section(f);(void)REG(0x40023840);
-  /* port RS w stanie, w jakim trzymal go oryginal, dopoki nie ma obslugi L-7 */
+  /* port RS w stanie, w jakim trzymal go oryginal, dopoki nie ma obslugi listwy */
   out(A,9,0);mode(A,10,0,0);out(A,12,0);out(B,11,1);
   out(B,8,0);out(A,0,1);out(A,15,1);out(A,11,1);out(B,3,1);out(B,5,1);
   mode(C,6,0,1);mode(B,14,0,1);mode(C,2,0,1);mode(C,7,0,1);

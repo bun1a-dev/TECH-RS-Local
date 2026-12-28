@@ -73,7 +73,7 @@ static bool wiadomosc(struct kli *c,int typ,const uint8_t *d,int n)
     case 9:snprintf(m,sizeof m,"%02X:%02X:%02X:%02X:%02X:%02X",g_mac[0],g_mac[1],g_mac[2],g_mac[3],g_mac[4],g_mac[5]);
       ps(2,"tech-rs-local");ps(3,m);ps(4,"2026.12.0");ps(6,"ST-5060");ps(8,"tech.rs-local");ps(9,WERSJA);ps(12,"TECH-RS-Local");ps(13,"TECH-RS-Local");return wyslij(c,10);
     case 11:for(int i=0;i<STREF;i++)if(g_strefy[i].id)for(int j=0;j<3;j++)if(!encja(c,&g_strefy[i],j))return false;
-      on=0;p32(2,1);ps(3,"Połączenie z L-7");ps(5,"connectivity");pu(9,2);if(!wyslij(c,12))return false;return wyslij(c,19);
+      on=0;p32(2,1);ps(3,"Połączenie z listwą");ps(5,"connectivity");pu(9,2);if(!wyslij(c,12))return false;return wyslij(c,19);
     case 20:c->stany=true;for(int i=0;i<STREF;i++)if(g_strefy[i].id){struct strefa_s z=strefa_podglad(i);if(!stany(c,&z,swieze()))return false;}return stan(c,21,1,0,swieze(),false);
     case 48:polecenie(d,n);return true;
     default:return true;}                                 /* reszta: ignorowana */

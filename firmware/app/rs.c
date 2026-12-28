@@ -1,4 +1,4 @@
-/* Port RS sterownika L-7: odbior ramek, odpowiedzi w ok. 3 ms i odczyt stref.
+/* Port RS listwy TECH: odbior ramek, odpowiedzi w ok. 3 ms i odczyt stref.
  * Zmienia tylko: nastawe strefy, powrot do harmonogramu i wlaczenie strefy, zawsze na wyrazne polecenie (HA albo przyciski). */
 #include <nuttx/config.h>
 #include <pthread.h>
@@ -10,10 +10,10 @@
 #include <syslog.h>
 #include <time.h>
 #include "hw.h"
-#include "l7link.h"
+#include "rslink.h"
 #define CYKL REG(0xE0001004)
 #define MS_CYKLI 120000u
-struct rs_s g_rs={.nadaje=1}; struct strefa_s g_strefy[STREF]; struct l7link g_l7; uint8_t g_siec_adr[4][4]; uint8_t g_mac[6];
+struct rs_s g_rs={.nadaje=1}; struct strefa_s g_strefy[STREF]; struct rslink g_lacze; uint8_t g_siec_adr[4][4]; uint8_t g_mac[6];
 static uint8_t r[820]; static int n; static uint32_t koniec_t;
 /* USART1 na DMA2: odbior strumien 2 (kolowo), nadawanie strumien 7. Zablokowane przerwania (Wi-Fi, flash) nie gubia bajtow. */
 #define S2(x) REG(0x40026440+(x))
@@ -61,9 +61,9 @@ static void tekst(const char *s,uint32_t k)
 static void bin(const uint8_t *d,uint32_t k){char b[100];int o=sprintf(b,"BIN");for(uint32_t i=0;i<k&&o<95;i++)o+=sprintf(b+o," %02x",d[i]);zapisz(b,o);}
 static void czas(void)
 {
-  static uint32_t wyslano,pros,pow;uint32_t t=ms();time_t l;bool chce=g_l7.prosby_czas!=pros||(g_l7.powitania!=pow&&t-g_l7.id_t<9000&&t-g_rs.pow_ms>4000)||(wyslano&&t-wyslano>3600000u);
-  if(!chce||!g_l7.start||!czas_lokalny(&l))return;
-  uint8_t v[11]={0x0a,0x16,0,l,l>>8,l>>16,l>>24,0,0,0,0};if(l7_dodaj(&g_l7,0x50,v,11)){pros=g_l7.prosby_czas;pow=g_l7.powitania;wyslano=t;}
+  static uint32_t wyslano,pros,pow;uint32_t t=ms();time_t l;bool chce=g_lacze.prosby_czas!=pros||(g_lacze.powitania!=pow&&t-g_lacze.id_t<9000&&t-g_rs.pow_ms>4000)||(wyslano&&t-wyslano>3600000u);
+  if(!chce||!g_lacze.start||!czas_lokalny(&l))return;
+  uint8_t v[11]={0x0a,0x16,0,l,l>>8,l>>16,l>>24,0,0,0,0};if(rsl_dodaj(&g_lacze,0x50,v,11)){pros=g_lacze.prosby_czas;pow=g_lacze.powitania;wyslano=t;}
 }
 /* ---- polecenia: jedno naraz, sukces dopiero po potwierdzeniu ze sterownika ---- */
 static struct {int typ,val,wyn,pt,pv;uint32_t c102,c101;} pol[STREF];static int wtoku=-1;static uint32_t wt_ms;
@@ -89,26 +89,26 @@ static void polecenia(uint32_t t)
       if(!ok&&t-wt_ms<15000)return;
       pol[wtoku].wyn=ok?WYN_OK:WYN_BLAD;syslog(LOG_INFO,"rs: strefa %d polecenie %d/%d: %s\n",z->id,typ,val,ok?"potwierdzone":"BRAK POTWIERDZENIA");wtoku=-1;
     }
-  if(g_l7.qn)return;
+  if(g_lacze.qn)return;
   for(int i=0;i<STREF;i++)if(pol[i].typ)
     {
       struct strefa_s *z=&g_strefy[i];char b[200];int k=0;irqstate_t f=enter_critical_section();typ=pol[i].typ;val=pol[i].val;pol[i].typ=0;leave_critical_section(f);
       if(typ==POL_TEMP)k=snprintf(b,sizeof b,"<X|1.2.13|%d,3,0,%d,0>",z->id+2,val);
       else if(typ==POL_HARM){const char *h=z->ht==1?harm_l[i]:z->ht==2&&z->hi>=0&&z->hi<5?harm_g[z->hi]:"";if(*h)k=snprintf(b,sizeof b,"<X|1.2.13|%s|%d,%d,0,0,%d>",h,z->id+2,z->ht,z->ht==1?0:z->hi);}
       else k=snprintf(b,sizeof b,"<X|1.2.13|%d,%d>",z->id,typ==POL_WYL?-1:-2);
-      if(k<=0||k>=(int)sizeof b||!l7_dodaj(&g_l7,0x49,b,k)){pol[i].wyn=WYN_BLAD;syslog(LOG_ERR,"rs: polecenie %d niewykonalne\n",typ);continue;}
+      if(k<=0||k>=(int)sizeof b||!rsl_dodaj(&g_lacze,0x49,b,k)){pol[i].wyn=WYN_BLAD;syslog(LOG_ERR,"rs: polecenie %d niewykonalne\n",typ);continue;}
       zapisz(b,k);pol[i].c102=z->k102;pol[i].c101=z->k101;wtoku=i;wt_ms=t;return;
     }
 }
 static void ramka(int k)
 {
-  static uint8_t o[256];static uint32_t zywe;uint32_t t=ms(),p0=g_l7.powitania;
-  if(g_rs.ramki&&t-g_rs.ost_ms>1500)l7_przerwij(&g_l7);
+  static uint8_t o[256];static uint32_t zywe;uint32_t t=ms(),p0=g_lacze.powitania;
+  if(g_rs.ramki&&t-g_rs.ost_ms>1500)rsl_przerwij(&g_lacze);
   g_rs.ramki++;g_rs.ost_ms=t;g_rs.ostatnia=teraz_s();
-  memcpy(g_l7.ip,g_siec_adr[0],4);memcpy(g_l7.maska,g_siec_adr[1],4);memcpy(g_l7.gw,g_siec_adr[2],4);memcpy(g_l7.dns,g_siec_adr[3],4);memcpy(g_l7.mac,g_mac,6);
+  memcpy(g_lacze.ip,g_siec_adr[0],4);memcpy(g_lacze.maska,g_siec_adr[1],4);memcpy(g_lacze.gw,g_siec_adr[2],4);memcpy(g_lacze.dns,g_siec_adr[3],4);memcpy(g_lacze.mac,g_mac,6);
   if(!g_rs.nadaje)return;
-  if(l7_sonda(r,k)){zywe=1000;g_rs.pow_ms=t;}else if(++zywe==45)l7_dodaj(&g_l7,0x49,"<PW>",4);   /* sterownik juz rozmawia, a my dopiero wstalismy: prosba o zrzut */
-  czas();if(g_l7.start&&!l7_sonda(r,k))polecenia(t);int z=l7_ramka(&g_l7,r,k,t,o);if(g_l7.powitania!=p0)syslog(LOG_INFO,"rs: powitanie %u\n",(unsigned)g_l7.powitania);
+  if(rsl_sonda(r,k)){zywe=1000;g_rs.pow_ms=t;}else if(++zywe==45)rsl_dodaj(&g_lacze,0x49,"<PW>",4);   /* sterownik juz rozmawia, a my dopiero wstalismy: prosba o zrzut */
+  czas();if(g_lacze.start&&!rsl_sonda(r,k))polecenia(t);int z=rsl_ramka(&g_lacze,r,k,t,o);if(g_lacze.powitania!=p0)syslog(LOG_INFO,"rs: powitanie %u\n",(unsigned)g_lacze.powitania);
   if(z<=0)return;
   while(CYKL-koniec_t<2*MS_CYKLI);if(rx_ile()){g_rs.zajete++;return;}
   uint32_t d=(CYKL-koniec_t)/120;if(d>g_rs.max_us)g_rs.max_us=d;tx_start(o,z);g_rs.odp++;
@@ -120,13 +120,13 @@ static void bajt(uint8_t b)
   r[n++]=b;
   if(n<=4){if(memcmp(r,H,n)){r[0]=b;n=b==H[0];}return;}
   if(n>=8&&!memcmp(r+n-4,H,4)){memcpy(r,H,4);n=4;g_rs.zle++;return;}
-  if(n>=12&&!(n&3)&&r[n-4]==0x02&&r[n-3]==0x18&&l7_crc(r,n-4)==(r[n-2]<<8|r[n-1])){int k=n-4;n=0;ramka(k);return;}
+  if(n>=12&&!(n&3)&&r[n-4]==0x02&&r[n-3]==0x18&&rsl_crc(r,n-4)==(r[n-2]<<8|r[n-1])){int k=n-4;n=0;ramka(k);return;}
   if(n==sizeof r){n=0;g_rs.zle++;}
 }
 static void *rs_watek(void *x)
 {
   (void)x;REG(0xE000EDFC)|=1u<<24;REG(0xE0001000)|=1;
-  g_l7.tekst=tekst;g_l7.bin=bin;g_l7.dhcp=true;memcpy(g_l7.id,"0000",4);
+  g_lacze.tekst=tekst;g_lacze.bin=bin;g_lacze.dhcp=true;memcpy(g_lacze.id,"0000",4);
   port_start();rs_nadawaj(g_rs.nadaje);
   for(;;){if(g_ota>=0){rxo=(RXD-S2(4))&(RXD-1);n=0;usleep(20000);continue;}while(rx_ile()){uint8_t b=rxd[rxo];rxo=(rxo+1)&(RXD-1);if(!rx_ile())koniec_t=CYKL;bajt(b);}usleep(1000);}
   return NULL;

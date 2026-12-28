@@ -49,7 +49,7 @@ static void strefy(int str,int kursor)
       if(z->wyl)strcpy(b,"wył.");else if(z->temp<=-1000)strcpy(b,"--.-");else snprintf(b,sizeof b,"%d.%d",z->temp/10,abs(z->temp%10));
       txt(120-8*dlug(b),2+i,b,false);if(z->stan&1)txt(120,2+i,"*",false);if((str-1)*5+i==kursor)for(int x=0;x<128;x++)g_fb[2+i][x]^=255;
     }
-  srodek(7,!rs_zywy()?"L-7 milczy":kursor>=0?"MENU = wybierz":"MENU = zmień",false);
+  srodek(7,!rs_zywy()?"Listwa milczy":kursor>=0?"MENU = wybierz":"MENU = zmień",false);
 }
 static const char *const poz[]={"Informacje","Kontrast","Ściemnianie","Dźwięk","Restart"};
 #define NP 5
@@ -64,7 +64,7 @@ static void rysuj(int e,int w,int v)
       struct strefa_s *z=ktora(g_str);czysc();if(!z)return;snprintf(b,sizeof b,"%.23s",z->nazwa);const char *p=b;for(int c=0;c<15&&*p;c++)kod(&p);b[p-b]=0;srodek(0,b,true);
       if(e==SMENU){wiersz(2,"Temperatura",w==0);wiersz(3,"Harmonogram",w==1);wiersz(4,z->wyl?"Włącz strefę":"Wyłącz strefę",w==2);snprintf(b,sizeof b,"%s %d.%d",z->wyl?"wył.":z->tryb==3?"stała":z->tryb==4?"czasowa":"harm.",z->zad/10,z->zad%10);srodek(7,b,0);}
       else if(e==STEMP){snprintf(b,sizeof b,"< %d.%d° >",v/10,v%10);srodek(3,b,0);srodek(5,"góra / dół",0);srodek(7,"MENU = zapisz",0);}
-      else{int r=strefa_wynik(z->id);srodek(3,r==WYN_TRWA?"Wysyłam...":r==WYN_OK?"Zapisane":"Nie wyszło",0);if(r==WYN_BLAD)srodek(5,"L-7 milczy",0);}
+      else{int r=strefa_wynik(z->id);srodek(3,r==WYN_TRWA?"Wysyłam...":r==WYN_OK?"Zapisane":"Nie wyszło",0);if(r==WYN_BLAD)srodek(5,"Listwa milczy",0);}
       return;
     }
   czysc();srodek(0,e==MENU?"MENU":poz[e-INFO],true);
@@ -74,7 +74,7 @@ static void rysuj(int e,int w,int v)
       snprintf(b,sizeof b,"Wersja %s%s",WERSJA,slot_teraz()?" B":" A");txt(0,2,b,0);
       if(g_siec==SIEC_OK)snprintf(b,sizeof b,"%d.%d.%d.%d",a[0],a[1],a[2],a[3]);else snprintf(b,sizeof b,"Brak sieci %d",g_proby);txt(0,3,b,0);
       snprintf(b,sizeof b,"Działa %ud %u:%02u",(unsigned)(u/86400),(unsigned)(u/3600%24),(unsigned)(u/60%60));txt(0,4,b,0);
-      txt(0,5,wersja_nowa()?"Wersja próbna":"Wersja pewna",0);snprintf(b,sizeof b,"L-7: %s  %d st.",rs_zywy()?"ok":"cisza",ile_stref());txt(0,6,b,0);break;}
+      txt(0,5,wersja_nowa()?"Wersja próbna":"Wersja pewna",0);snprintf(b,sizeof b,"RS: %s  %d st.",rs_zywy()?"ok":"cisza",ile_stref());txt(0,6,b,0);break;}
     case KONTR:snprintf(b,sizeof b,"< %d >",v);srodek(3,b,0);srodek(5,"góra / dół",0);srodek(7,"MENU = zapisz",0);break;
     case SCIEM:if(v)snprintf(b,sizeof b,"%d%% po minucie",v);else strcpy(b,"gaśnie zupełnie");srodek(3,b,0);srodek(5,"góra / dół",0);srodek(7,"MENU = zapisz",0);break;
     case DZW:srodek(3,v?"Włączony":"Wyłączony",0);srodek(5,"góra / dół",0);srodek(7,"MENU = zapisz",0);break;
