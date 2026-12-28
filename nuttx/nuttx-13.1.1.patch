@@ -1,5 +1,5 @@
 diff --git a/boards/arm/stm32f2/emw3162/scripts/ld.script b/boards/arm/stm32f2/emw3162/scripts/ld.script
-index 6728bf25..c9538352 100644
+index 6728bf25..2c6ababc 100644
 --- a/boards/arm/stm32f2/emw3162/scripts/ld.script
 +++ b/boards/arm/stm32f2/emw3162/scripts/ld.script
 @@ -96,6 +96,12 @@ SECTIONS
@@ -58,6 +58,95 @@ index 4396b944..e67a55a0 100644
 +
    return false;
  }
+ 
+diff --git a/drivers/mmcsd/sdio.c b/drivers/mmcsd/sdio.c
+index 22cf0714..94fe8b92 100644
+--- a/drivers/mmcsd/sdio.c
++++ b/drivers/mmcsd/sdio.c
+@@ -24,6 +24,8 @@
+  * Included Files
+  ****************************************************************************/
+ 
++#include <syslog.h>
++#include <nuttx/arch.h>
+ #include <nuttx/debug.h>
+ #include <errno.h>
+ #include <inttypes.h>
+@@ -235,6 +237,36 @@ int sdio_io_rw_direct(FAR struct sdio_dev_s *dev, bool write,
+   return OK;
+ }
+ 
++#define SDIO_REG(o) (*(volatile uint32_t *)(0x40012c00 + (o)))
++
++static uint32_t g_prev[4];      /* Previous CMD53, for the log */
++
++/* After a write the card holds D0 (PC8) low until it has taken the data.  A
++ * new data transfer started before that can hang the card's data path.
++ */
++
++static uint32_t g_busy_max;     /* Longest wait so far, us */
++
++static void sdio_wait_ready(void)
++{
++  uint32_t us = 0;
++
++  while ((*(volatile uint32_t *)0x40020810 & (1 << 8)) == 0 && us < 20000)
++    {
++      up_udelay(2);
++      us += 2;
++    }
++
++  if (us > g_busy_max)
++    {
++      g_busy_max = us;
++      if (us > 100)
++        {
++          syslog(LOG_INFO, "sdio: zajete %u us\n", (unsigned)us);
++        }
++    }
++}
++
+ int sdio_io_rw_extended(FAR struct sdio_dev_s *dev, bool write,
+                         uint8_t function, uint32_t address,
+                         bool inc_addr, FAR uint8_t *buf,
+@@ -272,6 +304,8 @@ int sdio_io_rw_extended(FAR struct sdio_dev_s *dev, bool write,
+ 
+   sdio_takelock(dev);
+ 
++  sdio_wait_ready();
++
+   /* Send CMD53 command */
+ 
+   SDIO_BLOCKSETUP(dev, blocklen, nblocks);
+@@ -312,6 +346,29 @@ int sdio_io_rw_extended(FAR struct sdio_dev_s *dev, bool write,
+       ret = SDIO_RECVR5(dev, SD_ACMD53RD, &data);
+     }
+ 
++  if (wkupevent & (SDIOWAIT_TIMEOUT | SDIOWAIT_ERROR))
++    {
++      /* Keep the bus state for the log, then stop the DMA: it would write to
++       * a buffer already given back.
++       */
++
++      syslog(LOG_ERR, "sdio: ev %x %c f%u a%x %ux%u sta %x dc %x dct %x, "
++             "przed: %08x %ux%u sta %x dc %x, zajete %u\n",
++             (unsigned)wkupevent, write ? 'w' : 'r', function,
++             (unsigned)address, blocklen, nblocks,
++             (unsigned)SDIO_REG(0x34), (unsigned)SDIO_REG(0x30),
++             (unsigned)SDIO_REG(0x2c), (unsigned)g_prev[0],
++             (unsigned)g_prev[1] >> 16, (unsigned)g_prev[1] & 0xffff,
++             (unsigned)g_prev[2], (unsigned)g_prev[3],
++             (unsigned)g_busy_max);
++      SDIO_CANCEL(dev);
++    }
++
++  g_prev[0] = arg.value;
++  g_prev[1] = blocklen << 16 | nblocks;
++  g_prev[2] = SDIO_REG(0x34);
++  g_prev[3] = SDIO_REG(0x30);
++
+   wlinfo("Transaction ends\n");
+   sdio_sendcmdpoll(dev, SD_ACMD52ABRT, 0);
  
 diff --git a/drivers/syslog/ramlog.c b/drivers/syslog/ramlog.c
 index 562d99f9..97e42a6e 100644
@@ -139,11 +228,35 @@ index 278a6cf4..0349520d 100644
           "status %" PRId32 " reason %" PRId32 " from <%s>\n",
           type, status, reason, event->src_name);
  
+diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_interface.h b/drivers/wireless/ieee80211/bcm43xxx/bcmf_interface.h
+index 8a5bcda2..68572aeb 100644
+--- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_interface.h
++++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_interface.h
+@@ -73,8 +73,10 @@ typedef struct bcmf_interface_frame_s
+    * CONFIG_IEEE80211_BROADCOM_SDIO_DMA_BUF_ALIGNMENT parameter.
+    */
+ 
++  /* Transfers are rounded up to 64 byte blocks, hence the spare 64 */
++
+   uint8_t             data[HEADER_SIZE + MAX_NETDEV_PKTSIZE +
+-                           CONFIG_NET_GUARDSIZE];
++                           CONFIG_NET_GUARDSIZE + 64];
+ } bcmf_interface_frame_t;
+ 
+ /****************************************************************************
 diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c
-index 196c0dc2..9c70f1d9 100644
+index 196c0dc2..03572fc3 100644
 --- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c
 +++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.c
-@@ -57,14 +57,18 @@
+@@ -24,6 +24,7 @@
+  * Included Files
+  ****************************************************************************/
+ 
++#include <syslog.h>
+ #include <nuttx/config.h>
+ #include <nuttx/compiler.h>
+ 
+@@ -57,14 +58,18 @@
   * Pre-processor Definitions
   ****************************************************************************/
  
@@ -165,10 +278,84 @@ index 196c0dc2..9c70f1d9 100644
  
  /* Chip-common registers */
  
-@@ -891,10 +895,13 @@ int bcmf_bus_sdio_active(FAR struct bcmf_dev_s *priv, bool active)
+@@ -763,6 +768,33 @@ exit_free_device:
+   return ret;
+ }
+ 
++/* The radio does not come back after ifdown/ifup, so when the bus stays dead
++ * switch the chip off and restart the whole module at once.
++ */
++
++static int bcmf_bus_result(FAR struct bcmf_sdio_dev_s *sbus, bool write,
++                           uint8_t function, int ret)
++{
++  if (ret == OK)
++    {
++      /* Commands and writes still work when the data path is stuck */
++
++      if (function == 2 && !write)
++        {
++          sbus->bus_errors = 0;
++        }
++    }
++  else if (sbus->poll_irq && ++sbus->bus_errors >= 6)
++    {
++      syslog(LOG_ERR, "sdio: szyna radia stoi, restart\n");
++      bcmf_board_power(sbus->minor, false);
++      bcmf_board_reset(sbus->minor, true);
++      up_systemreset();
++    }
++
++  return ret;
++}
++
+ /****************************************************************************
+  * Name: bcmf_transfer_bytes
+  ****************************************************************************/
+@@ -773,6 +805,7 @@ int bcmf_transfer_bytes(FAR struct bcmf_sdio_dev_s *sbus, bool write,
+ {
+   unsigned int blocklen;
+   unsigned int nblocks;
++  int ret;
+ 
+   if (!sbus->ready)
+     {
+@@ -790,12 +823,14 @@ int bcmf_transfer_bytes(FAR struct bcmf_sdio_dev_s *sbus, bool write,
+     {
+       if (write)
+         {
+-          return sdio_io_rw_direct(sbus->sdio_dev, write,
+-                                   function, address, *buf, NULL);
++          ret = sdio_io_rw_direct(sbus->sdio_dev, write,
++                                  function, address, *buf, NULL);
++          return bcmf_bus_result(sbus, write, function, ret);
+         }
+ 
+-      return sdio_io_rw_direct(sbus->sdio_dev, write,
+-                               function, address, 0, buf);
++      ret = sdio_io_rw_direct(sbus->sdio_dev, write,
++                              function, address, 0, buf);
++      return bcmf_bus_result(sbus, write, function, ret);
+     }
+ 
+   /* Find best block settings for transfer */
+@@ -815,8 +850,9 @@ int bcmf_transfer_bytes(FAR struct bcmf_sdio_dev_s *sbus, bool write,
+       nblocks = 0;
+     }
+ 
+-  return sdio_io_rw_extended(sbus->sdio_dev, write, function, address, true,
+-                             buf, blocklen, nblocks);
++  ret = sdio_io_rw_extended(sbus->sdio_dev, write, function, address, true,
++                            buf, blocklen, nblocks);
++  return bcmf_bus_result(sbus, write, function, ret);
+ }
+ 
+ /****************************************************************************
+@@ -891,10 +927,14 @@ int bcmf_bus_sdio_active(FAR struct bcmf_dev_s *priv, bool active)
    ret = bcmf_sdio_sr_init(sbus);
    if (ret == OK)
      {
++      sbus->bus_errors = 0;
 +      sbus->poll_irq = true;
 +      nxsem_post(&sbus->thread_signal);
        return ret;
@@ -179,7 +366,7 @@ index 196c0dc2..9c70f1d9 100644
    sbus->ready = false;
    bcmf_hwuninitialize(sbus);
    sbus->tx_seq = 0;
-@@ -992,13 +999,25 @@ int bcmf_sdio_thread(int argc, char **argv)
+@@ -992,13 +1032,25 @@ int bcmf_sdio_thread(int argc, char **argv)
  
            if (ret == -ETIMEDOUT)
              {
@@ -207,15 +394,116 @@ index 196c0dc2..9c70f1d9 100644
              }
            else if (ret < 0)
              {
+@@ -1048,6 +1100,16 @@ int bcmf_sdio_thread(int argc, char **argv)
+ 
+               sbus->intstatus &= ~I_HMB_FRAME_IND;
+             }
++          else if (!sbus->ready)
++            {
++              /* Interface is down: do not spin at this priority */
++
++              sbus->intstatus = 0;
++            }
++          else
++            {
++              nxsched_usleep(10 * 1000);
++            }
+         }
+ 
+       /* Send all queued frames */
 diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h
-index 4ec81f4e..0b8cfdaf 100644
+index 4ec81f4e..44983584 100644
 --- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h
 +++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdio.h
-@@ -90,6 +90,7 @@ struct bcmf_sdio_dev_s
+@@ -90,6 +90,8 @@ struct bcmf_sdio_dev_s
    struct bcmf_chip_data *chip;     /* Chip specific configuration */
  
    volatile bool ready;             /* Current device status */
 +  volatile bool poll_irq;          /* Chip is up: poll for lost interrupts */
++  uint8_t bus_errors;              /* Failed transfers in a row */
    bool sleeping;                   /* Current sleep status */
    bool kso_enable;                 /* Current Keep sdio on status */
    bool support_sr;                 /* Firmware support save restore */
+diff --git a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c
+index 220f8b6e..537722fb 100644
+--- a/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c
++++ b/drivers/wireless/ieee80211/bcm43xxx/bcmf_sdpcm.c
+@@ -97,7 +97,22 @@ int bcmf_sdpcm_rxfail(FAR bcmf_interface_dev_t *ibus, bool retry)
+ 
+   bcmf_write_reg(ibus, 1, SBSDIO_FUNC1_FRAMECTRL, SFC_RF_TERM);
+ 
+-  /* TODO Wait until the packet has been flushed (device/FIFO stable) */
++  /* Wait until the packet has been flushed (device/FIFO stable) */
++
++  for (int i = 0; i < 50; i++)
++    {
++      uint8_t hi = 0;
++      uint8_t lo = 0;
++
++      if (bcmf_read_reg(ibus, 1, SBSDIO_FUNC1_RFRAMEBCHI, &hi) != OK ||
++          bcmf_read_reg(ibus, 1, SBSDIO_FUNC1_RFRAMEBCLO, &lo) != OK ||
++          (hi == 0 && lo == 0))
++        {
++          break;
++        }
++
++      nxsched_usleep(1000);
++    }
+ 
+   if (retry)
+     {
+@@ -240,6 +255,40 @@ int bcmf_sdpcm_readframe(FAR struct bcmf_dev_s *priv)
+ 
+   header = (struct bcmf_sdpcm_header *)iframe->data;
+ 
++  /* Drop it before reading: checking the size afterwards is too late, any
++   * longer frame from the network would overwrite the memory behind.
++   */
++
++  if (len > iframe->header.len)
++    {
++      /* Read it out in pieces and forget it.  Aborting such a transfer can
++       * hang the bus.
++       */
++
++      int left = len - FIRST_WORD_SIZE;
++
++      ret = OK;
++      while (left > 0 && ret == OK)
++        {
++          int part = left > 768 ? 768 : left;
++
++          ret = bcmf_transfer_bytes(ibus, false, 2, 0,
++                                    (FAR uint8_t *)header + FIRST_WORD_SIZE,
++                                    part);
++          left -= part;
++        }
++
++      if (ret != OK)
++        {
++          ret = -EIO;
++          goto exit_abort;
++        }
++
++      /* The bus credits in the header are lost, the next frame has them */
++
++      goto exit_free_frame;
++    }
++
+   /* Read the remaining frame data (the buffer is DMA aligned here) */
+ 
+   if (len <= FIRST_WORD_SIZE)
+@@ -260,13 +309,6 @@ int bcmf_sdpcm_readframe(FAR struct bcmf_dev_s *priv)
+ 
+   memcpy(header, &tmp_hdr, FIRST_WORD_SIZE);
+ 
+-  if (len > iframe->header.len)
+-    {
+-      wlerr("Frame is too large, cancel %d %d\n", len, iframe->header.len);
+-      ret = -ENOMEM;
+-      goto exit_abort;
+-    }
+-
+ #if 1
+   wlinfo("Receive frame %p %d\n", iframe, len);
+ 
