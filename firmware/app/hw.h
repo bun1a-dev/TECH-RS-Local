@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <time.h>
 #include "flash_map.h"
-#define WERSJA "0.5.5"
+#define WERSJA "0.5.7"
 struct set_s { uint8_t kontrast, sciemn, dzwiek, wolne; };
 extern struct set_s g_set;
 extern uint8_t g_fb[8][128];
@@ -34,6 +34,6 @@ extern struct strefa_s g_strefy[STREF]; extern uint8_t g_siec_adr[4][4], g_mac[6
 extern struct rs_s g_rs; int rs_start(void); void rs_cisza(void);
 /* siec.c */
 enum { SIEC_START, SIEC_LACZE, SIEC_DHCP, SIEC_OK };
-extern volatile int g_siec, g_ota, g_proby; extern volatile uint32_t g_ip, g_siec_zyje, g_online_od;
+extern volatile int g_siec, g_ota, g_proby; extern volatile uint32_t g_ip, g_siec_zyje, g_online_od, g_api_byl;
 int siec_start(void); int api_start(void); bool api_gotowe(void); bool czas_lokalny(time_t *t); uint32_t teraz_s(void);
 #endif

@@ -20,7 +20,7 @@
 #define IF "wlan0"
 #define CFG ((const struct cfg_s *)CFG_ADDR)
 #define BKP REG(0x4000289C)            /* rejestr RTC, przezywa restart */
-volatile int g_siec=SIEC_START,g_ota=-1,g_proby; volatile uint32_t g_ip,g_siec_zyje,g_online_od;
+volatile int g_siec=SIEC_START,g_ota=-1,g_proby; volatile uint32_t g_ip,g_siec_zyje,g_online_od,g_api_byl;
 uint32_t teraz_s(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec;}
 static void znak(void){g_siec_zyje=teraz_s();}
 static void spij(int s){while(s-->0){sleep(1);znak();}}
@@ -98,6 +98,7 @@ static void *siec_watek(void *x)
           if(g_ota<0)
             {
               if(!jest())break;
+              if(g_api_byl&&t>g_api_byl+900){syslog(LOG_ERR,"api: 15 min bez klienta\n");break;}  /* ping dziala, a TCP moglo sie zatkac */
               zle=ping_brama()?0:zle+1;znak();
               if(!ntp||t-ntp>(mamczas?3600u:60u)){mamczas=sntp()||mamczas;ntp=teraz_s();}
               if(t-dhcp>3*3600){if(netlib_obtain_ipv4addr(IF)<0)break;dhcp=t;znak();}

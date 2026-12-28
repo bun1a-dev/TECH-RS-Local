@@ -117,6 +117,7 @@ static void *api_watek(void *x)
       /* strefa zglosila sie po otwarciu API: rozlaczamy, zeby Home Assistant pobral liste encji od nowa */
       static uint32_t lista;if(!lista)lista=g_rs.nowa_strefa;
       if(g_rs.nowa_strefa!=lista&&api_gotowe()){lista=g_rs.nowa_strefa;syslog(LOG_INFO,"api: nowa strefa, odswiezam liste\n");for(int i=0;i<NK;i++)if(k[i].s>=0)zamknij(&k[i]);}
+      for(int i=0;i<NK;i++)if(k[i].s>=0)g_api_byl=teraz_s();
       bool t=swieze();
       for(int i=0;i<STREF;i++)
         {
