@@ -17,7 +17,7 @@ Własny firmware na moduł internetowy **TECH ST-5060 (WiFi RS)**. Listwa lub st
 
 ## Na czym sprawdzone
 
-Jeden egzemplarz: ST-5060 (WiFi RS) w **rewizji 2**, z modułem MXCHIP EMW3162, i jedna listwa TECH z ośmioma strefami. Inne listwy TECH z protokołem TECH RS powinny działać tak samo, ale nie były sprawdzane. Odczyt i zmiana nastawy oraz powrót do harmonogramu są potwierdzone na sprzęcie. Wyłączanie i włączanie strefy oraz dłuższa praca bez przerwy **nie są jeszcze sprawdzone**. Skrypty `tools/pierwsze-wgranie.sh` i `tools/wifi.sh` to uogólnione wersje tych, których użyłem, i w tej postaci też nie były jeszcze uruchamiane na sprzęcie.
+Jeden egzemplarz: ST-5060 (WiFi RS) w **rewizji 2**, z modułem MXCHIP EMW3162, i jedna listwa TECH z ośmioma strefami. Inne listwy TECH z protokołem TECH RS powinny działać tak samo, ale nie były sprawdzane. Odczyt i zmiana nastawy oraz powrót do harmonogramu są potwierdzone na sprzęcie. Wersja 0.5.12 przepracowała prawie cztery doby bez restartu i zerwania sieci. Wyłączanie i włączanie strefy **nie jest jeszcze sprawdzone**. Skrypty `tools/pierwsze-wgranie.sh` i `tools/wifi.sh` to uogólnione wersje tych, których użyłem, i w tej postaci też nie były jeszcze uruchamiane na sprzęcie.
 
 **ST-5060 ma kilka rewizji.** Inne niż 2 nie były sprawdzane i mogą mieć inne piny albo inny procesor. Zanim cokolwiek skasujesz, otwórz obudowę i sprawdź, czy w środku jest EMW3162. Jeśli go nie ma, ten firmware nie jest dla Twojego modułu.
 
